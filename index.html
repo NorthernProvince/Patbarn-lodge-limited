@@ -311,16 +311,21 @@ body:not(.is-admin) #billTotalRevenue{display:none}
 
     <!-- BILLING -->
     <section id="view-billing" class="view">
-      <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap">
+      <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:center">
         <button type="button" class="btn-print" onclick="printReport()"><i class="fas fa-print"></i> Print report</button>
         <button type="button" class="btn-print-wa" onclick="shareToWhatsApp()"><i class="fab fa-whatsapp"></i> Send report to WhatsApp</button>
+        <div class="toolbar" style="margin-left:auto">
+          <label for="monthFilter" style="font-weight:800;font-size:14px">Month:</label>
+          <select id="monthFilter" onchange="renderBilling()" aria-label="Filter by month"></select>
+        </div>
       </div>
-      <div class="stats-grid" style="grid-template-columns:repeat(2,1fr)">
-        <div class="stat-card revenue-stat"><div class="stat-value" id="billTotalRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Total revenue, all time</span></div></div>
+      <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat-card revenue-stat"><div class="stat-value" id="billMonthRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label" id="billMonthLabel">Revenue this month</span></div></div>
         <div class="stat-card"><div class="stat-value" id="billTodayRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Collected today</span></div></div>
+        <div class="stat-card revenue-stat"><div class="stat-value" id="billTotalRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Total revenue, all time</span></div></div>
       </div>
       <div class="card">
-        <div class="card-header"><div class="card-title">Recent transactions</div><div class="chip">Latest 20</div></div>
+        <div class="card-header"><div class="card-title">Recent transactions</div><div class="chip" id="txChip">Latest 20</div></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Date</th><th>Guest</th><th>Origin</th><th>Room</th><th>Nights</th><th>Status</th><th>Amount</th><th>Receipt</th></tr></thead>
           <tbody id="billingTableBody"></tbody>
@@ -373,6 +378,13 @@ function showToast(msg,type='success',ms=3000){const el=$('toast');el.innerHTML=
 function setLoading(on){$('loading').classList.toggle('hidden',!on)}
 function formatDate(d){if(!d)return'';d=new Date(d);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function today(){return formatDate(new Date())}
+function monthKey(dateStr){if(!dateStr)return'';return String(dateStr).slice(0,7)}
+function monthLabel(ym){
+  if(!ym)return'';
+  const[y,m]=ym.split('-').map(Number);
+  const d=new Date(y,m-1,1);
+  return d.toLocaleString('en-US',{month:'long',year:'numeric'});
+}
 function escapeHtml(t){if(t==null)return'';const d=document.createElement('div');d.textContent=String(t);return d.innerHTML}
 function initials(n){if(!n)return'?';const p=n.trim().split(/\s+/);return(p[0][0]+(p[1]?p[1][0]:'')).toUpperCase()}
 function colorFor(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%6;return'a'+h}
@@ -480,6 +492,7 @@ async function loadAll(){
       await supabase.from('rooms').insert(seed);
       rooms=(await supabase.from('rooms').select('*').order('id')).data||[];
     }
+    populateMonthFilter();
     renderAll();
   }catch(e){console.error(e);showToast('Could not load: '+e.message,'error',6000)}
   finally{setLoading(false)}
@@ -491,15 +504,29 @@ async function loadAdminData(){
   $('staffLogTableBody').innerHTML=data.length?data.map(l=>`<tr><td>${escapeHtml(l.staff_name)}</td><td>${new Date(l.login_time).toLocaleString()}</td></tr>`).join(''):'<tr><td colspan="2" class="empty">No logins recorded yet.</td></tr>';
 }
 
+function populateMonthFilter(){
+  const sel=$('monthFilter');
+  const cur=monthKey(today());
+  const months=new Set([cur]);
+  guests.forEach(g=>{const m=monthKey(g.check_in);if(m)months.add(m)});
+  const sorted=[...months].sort().reverse();
+  const prev=sel.value;
+  sel.innerHTML=sorted.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
+  if(prev&&sorted.includes(prev))sel.value=prev;
+  else sel.value=cur;
+}
+
 // Render
 function renderAll(){renderStats();renderDashboardTable();renderAllGuestsTable();renderDashboardRooms();renderAllRooms();renderRoomSelect();renderPrices();renderBilling();$('guestCountBadge').textContent=guests.filter(g=>g.still_lodging).length+' active'}
 function renderStats(){
-  const active=guests.filter(g=>g.still_lodging).length,total=guests.reduce((s,g)=>s+(Number(g.amount_paid)||0),0);
+  const active=guests.filter(g=>g.still_lodging).length;
+  const curM=monthKey(today());
+  const monthTotal=guests.filter(g=>monthKey(g.check_in)===curM).reduce((s,g)=>s+(Number(g.amount_paid)||0),0);
   const vacant=rooms.filter(r=>!r.is_occupied).length,rate=rooms.length?Math.round((rooms.length-vacant)/rooms.length*100):0;
   const isAdmin=currentUser&&currentUser.role==='Admin';
   let cards='';
   if(isAdmin){
-    cards+=`<div class="stat-card"><div class="stat-value">${zmw(total)}</div><div class="stat-meta"><span class="stat-label">Total revenue</span></div></div>`;
+    cards+=`<div class="stat-card"><div class="stat-value">${zmw(monthTotal)}</div><div class="stat-meta"><span class="stat-label">Revenue (${monthLabel(curM)})</span></div></div>`;
   }
   cards+=`<div class="stat-card"><div class="stat-value">${active}</div><div class="stat-meta"><span class="stat-label">Guests in house</span></div></div>
   <div class="stat-card"><div class="stat-value">${rate}%</div><div class="stat-meta"><span class="stat-label">Occupancy</span><span class="pill ${rate>50?'':'down'}">${vacant} vacant</span></div></div>`;
@@ -555,15 +582,24 @@ window.renderPrices=function(){
   document.querySelectorAll('.view-only').forEach(e=>e.style.display=currentUser&&currentUser.role==='Admin'?'none':'inline');
 };
 function renderBilling(){
-  const total=guests.reduce((s,g)=>s+(Number(g.amount_paid)||0),0),t=today();
-  $('billTotalRevenue').textContent=zmw(total);
+  const sel=$('monthFilter');
+  if(sel&&!sel.options.length)populateMonthFilter();
+  const selMonth=sel?sel.value:monthKey(today());
+  const totalAll=guests.reduce((s,g)=>s+(Number(g.amount_paid)||0),0);
+  const monthTotal=guests.filter(g=>monthKey(g.check_in)===selMonth).reduce((s,g)=>s+(Number(g.amount_paid)||0),0);
+  const t=today();
+  $('billMonthRevenue').textContent=zmw(monthTotal);
+  $('billMonthLabel').textContent='Revenue — '+monthLabel(selMonth);
   $('billTodayRevenue').textContent=zmw(guests.filter(g=>g.check_in===t).reduce((s,g)=>s+(Number(g.amount_paid)||0),0));
-  $('billingTableBody').innerHTML=guests.length?guests.slice(0,20).map(g=>`<tr>
+  $('billTotalRevenue').textContent=zmw(totalAll);
+  const list=guests.filter(g=>monthKey(g.check_in)===selMonth);
+  $('txChip').textContent=monthLabel(selMonth);
+  $('billingTableBody').innerHTML=list.length?list.slice(0,20).map(g=>`<tr>
     <td>${g.check_in||'—'}</td><td>${escapeHtml(g.name)}</td><td>${escapeHtml(g.origin||'—')}</td>
     <td><span class="tag">${escapeHtml(roomName(g.room_id))}</span></td><td>${g.days||1}</td>
     <td><span class="status-badge ${g.still_lodging?'status-active':'status-inactive'}">${g.still_lodging?'Lodging':'Checked out'}</span></td>
     <td style="color:var(--forest)">${zmw(g.amount_paid)}</td>
-    <td style="display:flex;gap:6px"><button class="btn-receipt btn-receipt-wa" onclick="sendReceiptWhatsApp('${g.id}')"><i class="fab fa-whatsapp"></i> WA</button><button class="btn-receipt btn-receipt-email" onclick="sendReceiptEmail('${g.id}')"><i class="fas fa-envelope"></i> Email</button></td></tr>`).join(''):'<tr><td colspan="8" class="empty">No transactions yet.</td></tr>';
+    <td style="display:flex;gap:6px"><button class="btn-receipt btn-receipt-wa" onclick="sendReceiptWhatsApp('${g.id}')"><i class="fab fa-whatsapp"></i> WA</button><button class="btn-receipt btn-receipt-email" onclick="sendReceiptEmail('${g.id}')"><i class="fas fa-envelope"></i> Email</button></td></tr>`).join(''):'<tr><td colspan="8" class="empty">No transactions for this month.</td></tr>';
 }
 
 // Room admin
@@ -608,68 +644,155 @@ window.addStaff=async function(){
   }catch(e){showToast(e.message,'error')}finally{setLoading(false)}
 };
 
-// PDF Receipt Generator
+// PAYMENT RECEIPT PDF Generator (matches reference design)
 async function generateReceiptPDF(g){
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'mm',format:'a4'});
   const pageW=doc.internal.pageSize.getWidth();
   const pageH=doc.internal.pageSize.getHeight();
-  // Header bar
-  doc.setFillColor(10,48,50); // forest
-  doc.rect(0,0,pageW,38,'F');
-  // Logo on header (if available)
+  const navy=[26,33,56];
+  const lightRow=[232,238,248];
+  const margin=14;
+
+  // Watermark logo faint in top-right + crisp logo beside it
   if(logoDataUrl){
-    try{doc.addImage(logoDataUrl,'JPEG',14,6,26,26);}catch(e){}
+    try{
+      doc.addImage(logoDataUrl,'JPEG',pageW-46,10,28,28);
+    }catch(e){}
   }
-  doc.setTextColor(255,255,255);
+
+  // Big title left
+  doc.setTextColor(navy[0],navy[1],navy[2]);
   doc.setFont('helvetica','bold');
-  doc.setFontSize(18);
-  doc.text('Patbarn Lodge Company Limited',logoDataUrl?46:14,18);
-  doc.setFontSize(10);
+  doc.setFontSize(42);
+  doc.text('PAYMENT',margin,38);
+  doc.text('RECEIPT',margin,54);
+
+  // Receipt No + Date right
+  doc.setFontSize(12);
+  doc.setFont('helvetica','bold');
+  doc.text('Receipt No',pageW-96,38);
+  doc.text('Date',pageW-96,48);
   doc.setFont('helvetica','normal');
-  doc.text('Luwingu, Zambia',logoDataUrl?46:14,25);
-  doc.text('Official Receipt',logoDataUrl?46:14,31);
-  // Body
-  doc.setTextColor(5,11,11);
-  doc.setFont('helvetica','bold');
-  doc.setFontSize(14);
-  doc.text('Receipt Details',14,52);
-  doc.setDrawColor(197,138,11); // brass
-  doc.setLineWidth(0.6);
-  doc.line(14,55,pageW-14,55);
-  // Details table
-  doc.setFontSize(11);
-  const rows=[
-    ['Guest name',g.name||'—'],
-    ['Room',roomName(g.room_id)],
-    ['Check-in',g.check_in||'—'],
-    ['Nights',String(g.days||1)],
-    ['Check-out',g.check_out||'Still lodging'],
-    ['Total paid',zmw(g.amount_paid)]
+  const receiptNo='PTB-'+String(g.id).replace(/\D/g,'').slice(-6).padStart(6,'0');
+  const displayDate=g.check_in?new Date(g.check_in).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+  doc.text(': '+receiptNo,pageW-78,38);
+  doc.text(': '+displayDate,pageW-78,48);
+
+  // BILL TO block
+  doc.setFont('helvetica','bold');doc.setFontSize(13);
+  doc.text('BILL TO',margin,72);
+  doc.setFontSize(12);doc.setFont('helvetica','normal');
+  const billRows=[
+    ['Client Name',g.name||'—'],
+    ['Company',g.origin||'—'],
+    ['Phone Number',g.phone||'—']
   ];
-  let y=64;
-  rows.forEach(([k,v])=>{
-    doc.setFont('helvetica','bold');doc.setTextColor(39,56,58);
-    doc.text(k,14,y);
-    doc.setFont('helvetica','normal');doc.setTextColor(5,11,11);
-    doc.text(String(v),75,y);
-    doc.setDrawColor(200,210,208);doc.setLineWidth(0.2);
-    doc.line(14,y+3,pageW-14,y+3);
+  let y=82;
+  billRows.forEach(([k,v])=>{
+    doc.text(k,margin,y);
+    doc.text(':',margin+40,y);
+    doc.setDrawColor(160,170,180);doc.setLineWidth(0.25);
+    doc.line(margin+46,y+1,pageW-108,y+1);
+    doc.setTextColor(5,11,11);
+    doc.text(String(v).slice(0,28),margin+48,y);
     y+=11;
   });
-  // Footer
-  doc.setFillColor(10,48,50);
-  doc.rect(0,pageH-22,pageW,22,'F');
+
+  // Items table header
+  const tableTop=128;
+  const colDesc=margin;
+  const colQty=pageW-122;
+  const colUnit=pageW-86;
+  const colAmt=pageW-46;
+  const rowH=14;
+  const headerH=14;
+  doc.setFillColor(navy[0],navy[1],navy[2]);
+  doc.rect(margin,tableTop,pageW-2*margin,headerH,'F');
   doc.setTextColor(255,255,255);
-  doc.setFontSize(9);
-  doc.setFont('helvetica','normal');
-  doc.text('Thank you for staying with us!',14,pageH-12);
-  doc.text('Generated: '+new Date().toLocaleString(),pageW-14,pageH-12,{align:'right'});
+  doc.setFont('helvetica','bold');doc.setFontSize(11);
+  doc.text('DESCRIPTION',colDesc+6,tableTop+9);
+  doc.text('QTY',colQty+4,tableTop+9);
+  doc.text('UNIT PRICE',colUnit-2,tableTop+9);
+  doc.text('AMOUNT',colAmt,tableTop+9);
+
+  // Table rows
+  const rows=[
+    ['Accommodation — '+roomName(g.room_id), String(g.days||1), zmw(rooms.find(r=>r.id===g.room_id)?.price||Math.round((Number(g.amount_paid)||0)/(Number(g.days)||1))), zmw(g.amount_paid)],
+    ['','','',''],
+    ['','','',''],
+    ['','','','']
+  ];
+  let ty=tableTop+headerH;
+  rows.forEach((r,i)=>{
+    const bg=i%2===0?lightRow:[255,255,255];
+    doc.setFillColor(bg[0],bg[1],bg[2]);
+    doc.rect(margin,ty,pageW-2*margin,rowH,'F');
+    doc.setDrawColor(navy[0],navy[1],navy[2]);doc.setLineWidth(0.5);
+    doc.rect(margin,ty,pageW-2*margin,rowH,'S');
+    // vertical lines
+    doc.line(colQty,ty,colQty,ty+rowH);
+    doc.line(colUnit,ty,colUnit,ty+rowH);
+    doc.line(colAmt-14,ty,colAmt-14,ty+rowH);
+    doc.setTextColor(5,11,11);doc.setFont('helvetica','normal');doc.setFontSize(10);
+    if(r[0])doc.text(String(r[0]).slice(0,34),colDesc+4,ty+9);
+    if(r[1])doc.text(String(r[1]),colQty+6,ty+9);
+    if(r[2])doc.text(String(r[2]),colUnit,ty+9);
+    if(r[3])doc.text(String(r[3]),colAmt-10,ty+9);
+    ty+=rowH;
+  });
+
+  // Subtotals block right
+  const subX=pageW-92;
+  const subW=78;
+  doc.setDrawColor(navy[0],navy[1],navy[2]);doc.setLineWidth(0.5);
+  const subRows=[
+    ['SUBTOTAL',zmw(g.amount_paid),false],
+    ['TAX (0%)',zmw(0),false],
+    ['TOTAL',zmw(g.amount_paid),true]
+  ];
+  let sy=ty+6;
+  subRows.forEach(([label,val,isTotal])=>{
+    if(isTotal){
+      doc.setFillColor(navy[0],navy[1],navy[2]);
+      doc.rect(subX,sy,subW,16,'F');
+      doc.setTextColor(255,255,255);
+    }else{
+      doc.setFillColor(lightRow[0],lightRow[1],lightRow[2]);
+      doc.rect(subX,sy,subW,14,'F');
+      doc.setTextColor(navy[0],navy[1],navy[2]);
+    }
+    doc.setFont('helvetica','bold');doc.setFontSize(isTotal?13:11);
+    doc.text(label,subX-34,sy+(isTotal?11:10));
+    doc.text(val,subX+subW-6,sy+(isTotal?11:10),{align:'right'});
+    sy+=isTotal?18:16;
+  });
+
+  // PAYMENT METHOD
+  let py=pageH-72;
+  doc.setTextColor(navy[0],navy[1],navy[2]);
+  doc.setFont('helvetica','bold');doc.setFontSize(13);
+  doc.text('PAYMENT METHOD',margin,py);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);
+  const methods=['Bank Transfer','Credit Card','Cash','Other'];
+  py+=10;
+  methods.forEach(m=>{
+    doc.setDrawColor(navy[0],navy[1],navy[2]);doc.setLineWidth(0.4);
+    doc.rect(margin,py-4,5,5,'S');
+    doc.text(m,margin+9,py);
+    py+=9;
+  });
+
+  // Thank you + Signature
+  doc.setFont('helvetica','normal');doc.setFontSize(12);
+  doc.text('Thank You For Your Payment',pageW-92,pageH-64);
+  doc.text('Signature',pageW-92,pageH-38);
+
   return doc;
 }
 
 // Receipts & reports
-function receiptText(g){return `*Patbarn Lodge Company Limited - Receipt*\n\nGuest: ${g.name}\nRoom: ${roomName(g.room_id)}\nCheck-in: ${g.check_in}\nNights: ${g.days||1}\nTotal paid: ${zmw(g.amount_paid)}\n\nThank you for staying with us!`}
+function receiptText(g){return `*Patbarn Lodge Company Limited - Receipt*\n\nReceipt No: PTB-${String(g.id).replace(/\D/g,'').slice(-6).padStart(6,'0')}\nGuest: ${g.name}\nRoom: ${roomName(g.room_id)}\nCheck-in: ${g.check_in}\nNights: ${g.days||1}\nTotal paid: ${zmw(g.amount_paid)}\n\nThank you for staying with us!`}
 
 window.sendReceiptWhatsApp=async function(id){
   const g=guests.find(x=>String(x.id)===String(id));if(!g)return;
@@ -678,7 +801,7 @@ window.sendReceiptWhatsApp=async function(id){
     const pdfBlob=doc.output('blob');
     const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({files:[file],title:'Receipt',text:receiptText(g)});
+      await navigator.share({files:[file],title:'Payment Receipt',text:receiptText(g)});
     }else{
       doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
       let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
@@ -698,10 +821,10 @@ window.sendReceiptEmail=async function(id){
     const pdfBlob=doc.output('blob');
     const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({files:[file],title:'Receipt',text:'Receipt from Patbarn Lodge Company Limited'});
+      await navigator.share({files:[file],title:'Payment Receipt',text:'Payment Receipt from Patbarn Lodge Company Limited'});
     }else{
       doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
-      const subject=encodeURIComponent('Receipt from Patbarn Lodge Company Limited - '+g.name);
+      const subject=encodeURIComponent('Payment Receipt from Patbarn Lodge Company Limited - '+g.name);
       const body=encodeURIComponent(`Dear ${g.name},\n\nPlease find your receipt attached.\n\n${receiptText(g).replace(/\*/g,'')}`);
       location.href=`mailto:${g.email||''}?subject=${subject}&body=${body}`;
       showToast('PDF receipt downloaded — attach it to the email','success',5000);
