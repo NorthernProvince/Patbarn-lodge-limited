@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Partbana Lodge Limited Company · Luwingu</title>
-<link rel="icon" type="image/jpeg" href="https://cdn-icons-png.flaticon.com/512/2933/2933190.png">
+<title>Patbarn Lodge Company Limited · Luwingu</title>
+<link rel="icon" type="image/jpeg" href="logo.jpeg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Source+Sans+3:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 :root{--forest:#0A3032;--forest-2:#0F4547;--forest-3:#17696B;--brass:#C58A0B;--brass-l:#FCE9B4;--bg:#E6EEEC;--surface:#fff;--ink:#050B0B;--muted:#27383A;--line:#A9BDBA;--ok:#0B6B3A;--ok-l:#CDEFD9;--warn:#9A4A00;--warn-l:#FFE2B8;--bad:#A3160B;--bad-l:#FBD3CE;--wa:#25D366;--r:10px;--sh:0 1px 2px rgba(15,61,62,.06),0 4px 14px rgba(15,61,62,.05)}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -144,6 +145,10 @@ body.is-admin .admin-only{display:revert}
 body.is-admin th.admin-only,body.is-admin td.admin-only{display:table-cell}
 .empty{text-align:center;padding:28px;color:var(--muted);font-weight:700}
 
+/* Hide revenue stats for non-admin */
+body:not(.is-admin) .revenue-stat{display:none!important}
+body:not(.is-admin) #billTotalRevenue{display:none}
+
 #toast{position:fixed;bottom:28px;right:28px;z-index:999;padding:14px 22px;border-radius:var(--r);background:var(--ink);color:#fff;font-weight:700;transform:translateY(200%);transition:transform .25s;display:flex;gap:10px;align-items:center}
 #toast.show{transform:none}
 #toast.success{background:var(--ok)}#toast.error{background:var(--bad)}
@@ -160,11 +165,11 @@ body.is-admin th.admin-only,body.is-admin td.admin-only{display:table-cell}
 <div class="login-screen" id="loginScreen">
   <div class="login-art">
     <div class="rule"></div>
-    <h1>Partbana Lodge Limited Company</h1>
+    <h1>Patbarn Lodge Company Limited</h1>
     <p>Check-ins, rooms, prices and daily takings for Luwingu, in one place.</p>
   </div>
   <div class="login-pane"><div class="login-box">
-    <img src="https://cdn-icons-png.flaticon.com/512/2933/2933190.png" alt="Partbana Lodge bed logo">
+    <img src="logo.jpeg" alt="Patbarn Lodge logo">
     <h2>Welcome back</h2>
     <p id="loginSubtitle">Sign in to the staff portal</p>
     <div class="lg" id="usernameGroup"><label for="loginUser">Username</label><input type="text" id="loginUser" placeholder="Enter username" autocomplete="username"></div>
@@ -181,8 +186,8 @@ body.is-admin th.admin-only,body.is-admin td.admin-only{display:table-cell}
 <!-- SIDEBAR -->
 <nav class="sidebar">
   <div class="brand">
-    <div class="brand-logo"><img src="https://cdn-icons-png.flaticon.com/512/2933/2933190.png" alt="Partbana Lodge bed logo"></div>
-    <div><h1>Partbana</h1><p>Luwingu Lodge</p></div>
+    <div class="brand-logo"><img src="logo.jpeg" alt="Patbarn Lodge logo"></div>
+    <div><h1>Patbarn</h1><p>Luwingu Lodge</p></div>
   </div>
   <div class="nav-menu">
     <button class="nav-item active" onclick="switchView('dashboard',this)"><i class="fas fa-border-all"></i> Dashboard</button>
@@ -308,7 +313,7 @@ body.is-admin th.admin-only,body.is-admin td.admin-only{display:table-cell}
         <button type="button" class="btn-print-wa" onclick="shareToWhatsApp()"><i class="fab fa-whatsapp"></i> Send report to WhatsApp</button>
       </div>
       <div class="stats-grid" style="grid-template-columns:repeat(2,1fr)">
-        <div class="stat-card"><div class="stat-value" id="billTotalRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Total revenue, all time</span></div></div>
+        <div class="stat-card revenue-stat"><div class="stat-value" id="billTotalRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Total revenue, all time</span></div></div>
         <div class="stat-card"><div class="stat-value" id="billTodayRevenue">ZMW 0</div><div class="stat-meta"><span class="stat-label">Collected today</span></div></div>
       </div>
       <div class="card">
@@ -356,6 +361,11 @@ const $=id=>document.getElementById(id);
 const zmw=n=>'ZMW '+(Number(n)||0).toLocaleString();
 const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))).map(b=>b.toString(16).padStart(2,'0')).join('');
 
+// Session persistence
+function saveSession(user){localStorage.setItem('patbarn_session',JSON.stringify(user))}
+function loadSession(){try{const s=localStorage.getItem('patbarn_session');return s?JSON.parse(s):null}catch(e){return null}}
+function clearSession(){localStorage.removeItem('patbarn_session')}
+
 function showToast(msg,type='success',ms=3000){const el=$('toast');el.innerHTML=`<i class="fas fa-${type==='success'?'check-circle':'circle-exclamation'}"></i> ${escapeHtml(msg)}`;el.className='show '+type;setTimeout(()=>el.className='',ms)}
 function setLoading(on){$('loading').classList.toggle('hidden',!on)}
 function formatDate(d){if(!d)return'';d=new Date(d);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -365,6 +375,21 @@ function initials(n){if(!n)return'?';const p=n.trim().split(/\s+/);return(p[0][0
 function colorFor(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%6;return'a'+h}
 const roomName=id=>{const r=rooms.find(x=>x.id===id);return r?r.name:'—'};
 const numKey=n=>parseInt((n.match(/\d+/)||[0])[0],10);
+
+// Load logo as base64 for PDF generation
+let logoDataUrl='';
+(async function loadLogo(){
+  try{
+    const res=await fetch('logo.jpeg');
+    const blob=await res.blob();
+    logoDataUrl=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=reject;
+      reader.readAsDataURL(blob);
+    });
+  }catch(e){console.warn('Logo not loaded for PDF:',e)}
+})();
 
 // Login
 window.setLoginRole=function(role){
@@ -396,18 +421,22 @@ window.doLogin=async function(){
       if(data.password_hash!==hash){err.textContent='Wrong password.';return}
       currentUser={name:data.name,role:'Staff',id:data.id};
     }
-    $('loginScreen').classList.add('hidden');
-    $('currentUserName').textContent=currentUser.name;
-    $('currentUserRole').textContent=currentUser.role;
-    $('currentUserInitials').textContent=currentUser.name[0].toUpperCase();
-    document.body.classList.toggle('is-admin',currentUser.role==='Admin');
+    saveSession(currentUser);
+    applyLoggedInState();
     if(currentUser.role!=='Admin')await supabase.from('login_logs').insert({staff_id:currentUser.id,staff_name:currentUser.name});
     loadAll();showToast('Signed in');
   }catch(e){err.textContent='Database error: '+e.message}
   finally{setLoading(false)}
 };
+function applyLoggedInState(){
+  $('loginScreen').classList.add('hidden');
+  $('currentUserName').textContent=currentUser.name;
+  $('currentUserRole').textContent=currentUser.role;
+  $('currentUserInitials').textContent=currentUser.name[0].toUpperCase();
+  document.body.classList.toggle('is-admin',currentUser.role==='Admin');
+}
 window.doLogout=function(){
-  currentUser=null;document.body.classList.remove('is-admin');
+  currentUser=null;clearSession();document.body.classList.remove('is-admin');
   $('loginScreen').classList.remove('hidden');$('loginPass').value='';
   setLoginRole('staff');
   switchView('dashboard',document.querySelector('.nav-item'));
@@ -442,7 +471,6 @@ async function loadAll(){
     rooms=r.data||[];guests=g.data||[];
     if(!rooms.length){
       const seed=[];
-      // Rooms 1-8 at K250, rooms 9-10 at K200, rooms 11-20 at K150
       for(let i=1;i<=8;i++)seed.push({name:'Room '+i,price:250,capacity:2,is_occupied:false});
       for(let i=9;i<=10;i++)seed.push({name:'Room '+i,price:200,capacity:2,is_occupied:false});
       for(let i=11;i<=20;i++)seed.push({name:'Room '+i,price:150,capacity:2,is_occupied:false});
@@ -465,10 +493,16 @@ function renderAll(){renderStats();renderDashboardTable();renderAllGuestsTable()
 function renderStats(){
   const active=guests.filter(g=>g.still_lodging).length,total=guests.reduce((s,g)=>s+(Number(g.amount_paid)||0),0);
   const vacant=rooms.filter(r=>!r.is_occupied).length,rate=rooms.length?Math.round((rooms.length-vacant)/rooms.length*100):0;
-  $('statsGrid').innerHTML=`
-  <div class="stat-card"><div class="stat-value">${zmw(total)}</div><div class="stat-meta"><span class="stat-label">Total revenue</span></div></div>
-  <div class="stat-card"><div class="stat-value">${active}</div><div class="stat-meta"><span class="stat-label">Guests in house</span></div></div>
+  const isAdmin=currentUser&&currentUser.role==='Admin';
+  let cards='';
+  if(isAdmin){
+    cards+=`<div class="stat-card"><div class="stat-value">${zmw(total)}</div><div class="stat-meta"><span class="stat-label">Total revenue</span></div></div>`;
+  }
+  cards+=`<div class="stat-card"><div class="stat-value">${active}</div><div class="stat-meta"><span class="stat-label">Guests in house</span></div></div>
   <div class="stat-card"><div class="stat-value">${rate}%</div><div class="stat-meta"><span class="stat-label">Occupancy</span><span class="pill ${rate>50?'':'down'}">${vacant} vacant</span></div></div>`;
+  $('statsGrid').innerHTML=cards;
+  if(!isAdmin)$('statsGrid').style.gridTemplateColumns='repeat(2,1fr)';
+  else $('statsGrid').style.gridTemplateColumns='repeat(3,1fr)';
 }
 function renderDashboardTable(){
   const a=guests.filter(g=>g.still_lodging);
@@ -571,28 +605,128 @@ window.addStaff=async function(){
   }catch(e){showToast(e.message,'error')}finally{setLoading(false)}
 };
 
+// PDF Receipt Generator
+async function generateReceiptPDF(g){
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'mm',format:'a4'});
+  const pageW=doc.internal.pageSize.getWidth();
+  const pageH=doc.internal.pageSize.getHeight();
+  // Header bar
+  doc.setFillColor(10,48,50); // forest
+  doc.rect(0,0,pageW,38,'F');
+  // Logo on header (if available)
+  if(logoDataUrl){
+    try{doc.addImage(logoDataUrl,'JPEG',14,6,26,26);}catch(e){}
+  }
+  doc.setTextColor(255,255,255);
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(18);
+  doc.text('Patbarn Lodge Company Limited',logoDataUrl?46:14,18);
+  doc.setFontSize(10);
+  doc.setFont('helvetica','normal');
+  doc.text('Luwingu, Zambia',logoDataUrl?46:14,25);
+  doc.text('Official Receipt',logoDataUrl?46:14,31);
+  // Body
+  doc.setTextColor(5,11,11);
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(14);
+  doc.text('Receipt Details',14,52);
+  doc.setDrawColor(197,138,11); // brass
+  doc.setLineWidth(0.6);
+  doc.line(14,55,pageW-14,55);
+  // Details table
+  doc.setFontSize(11);
+  const rows=[
+    ['Guest name',g.name||'—'],
+    ['Room',roomName(g.room_id)],
+    ['Check-in',g.check_in||'—'],
+    ['Nights',String(g.days||1)],
+    ['Check-out',g.check_out||'Still lodging'],
+    ['Total paid',zmw(g.amount_paid)]
+  ];
+  let y=64;
+  rows.forEach(([k,v])=>{
+    doc.setFont('helvetica','bold');doc.setTextColor(39,56,58);
+    doc.text(k,14,y);
+    doc.setFont('helvetica','normal');doc.setTextColor(5,11,11);
+    doc.text(String(v),75,y);
+    doc.setDrawColor(200,210,208);doc.setLineWidth(0.2);
+    doc.line(14,y+3,pageW-14,y+3);
+    y+=11;
+  });
+  // Footer
+  doc.setFillColor(10,48,50);
+  doc.rect(0,pageH-22,pageW,22,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(9);
+  doc.setFont('helvetica','normal');
+  doc.text('Thank you for staying with us!',14,pageH-12);
+  doc.text('Generated: '+new Date().toLocaleString(),pageW-14,pageH-12,{align:'right'});
+  return doc;
+}
+
 // Receipts & reports
-function receiptText(g){return `*Partbana Lodge Limited Company - Receipt*\n\nGuest: ${g.name}\nRoom: ${roomName(g.room_id)}\nCheck-in: ${g.check_in}\nNights: ${g.days||1}\nTotal paid: ${zmw(g.amount_paid)}\n\nThank you for staying with us!`}
-window.sendReceiptWhatsApp=function(id){
+function receiptText(g){return `*Patbarn Lodge Company Limited - Receipt*\n\nGuest: ${g.name}\nRoom: ${roomName(g.room_id)}\nCheck-in: ${g.check_in}\nNights: ${g.days||1}\nTotal paid: ${zmw(g.amount_paid)}\n\nThank you for staying with us!`}
+
+window.sendReceiptWhatsApp=async function(id){
   const g=guests.find(x=>String(x.id)===String(id));if(!g)return;
-  let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
-  window.open(`https://wa.me/${p}?text=${encodeURIComponent(receiptText(g))}`,'_blank');
+  try{
+    const doc=await generateReceiptPDF(g);
+    const pdfBlob=doc.output('blob');
+    const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
+    // Try Web Share API first (mobile supports file sharing to WhatsApp)
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'Receipt',text:receiptText(g)});
+    }else{
+      // Fallback: download PDF and open WhatsApp with text
+      doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
+      let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
+      window.open(`https://wa.me/${p}?text=${encodeURIComponent(receiptText(g)+'\n\n(PDF receipt downloaded — attach it to this chat)')}`,'_blank');
+    }
+  }catch(e){
+    // Final fallback: plain text only
+    let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
+    window.open(`https://wa.me/${p}?text=${encodeURIComponent(receiptText(g))}`,'_blank');
+    showToast('PDF unavailable, sent text receipt instead','error');
+  }
 };
-window.sendReceiptEmail=function(id){
+
+window.sendReceiptEmail=async function(id){
   const g=guests.find(x=>String(x.id)===String(id));if(!g)return;
-  location.href=`mailto:${g.email||''}?subject=${encodeURIComponent('Receipt from Partbana Lodge Limited Company - '+g.name)}&body=${encodeURIComponent(receiptText(g).replace(/\*/g,''))}`;
+  try{
+    const doc=await generateReceiptPDF(g);
+    const pdfBlob=doc.output('blob');
+    // Try Web Share API for file sharing
+    const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'Receipt',text:'Receipt from Patbarn Lodge Company Limited'});
+    }else{
+      // Fallback: download PDF and open mail client
+      doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
+      const subject=encodeURIComponent('Receipt from Patbarn Lodge Company Limited - '+g.name);
+      const body=encodeURIComponent(`Dear ${g.name},\n\nPlease find your receipt attached.\n\n${receiptText(g).replace(/\*/g,'')}`);
+      location.href=`mailto:${g.email||''}?subject=${subject}&body=${body}`;
+      showToast('PDF receipt downloaded — attach it to the email','success',5000);
+    }
+  }catch(e){
+    location.href=`mailto:${g.email||''}?subject=${encodeURIComponent('Receipt - '+g.name)}&body=${encodeURIComponent(receiptText(g).replace(/\*/g,''))}`;
+    showToast('PDF unavailable, sent text receipt instead','error');
+  }
 };
+
 function stats(){return{total:guests.reduce((s,g)=>s+(Number(g.amount_paid)||0),0),active:guests.filter(g=>g.still_lodging).length,vacant:rooms.filter(r=>!r.is_occupied).length}}
-window.printReport=function(){
+
+window.printReport=async function(){
   const s=stats(),rows=guests.map(g=>`<tr><td>${escapeHtml(g.check_in)}</td><td>${escapeHtml(g.name)}</td><td>${escapeHtml(roomName(g.room_id))}</td><td>${g.days||1}</td><td>${zmw(g.amount_paid)}</td></tr>`).join('');
   const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;right:0;bottom:0';document.body.appendChild(f);
   const d=f.contentWindow.document;d.open();
-  d.write(`<html><head><title>Report - Partbana Lodge Limited Company</title><style>body{font-family:Arial,sans-serif;padding:40px}h1{text-align:center;border-bottom:3px solid #0F3D3E;padding-bottom:10px;color:#0F3D3E}.s{display:flex;justify-content:space-between;margin:24px 0;font-weight:bold}table{width:100%;border-collapse:collapse}th{background:#0F3D3E;color:#fff}th,td{border:1px solid #999;padding:9px;text-align:left}</style></head><body><h1>Partbana Lodge Limited Company - Management Report</h1><p style="text-align:center">Generated ${new Date().toLocaleString()}</p><div class="s"><div>Total revenue: ${zmw(s.total)}</div><div>Active guests: ${s.active}</div><div>Vacant rooms: ${s.vacant} / ${rooms.length}</div></div><table><thead><tr><th>Date</th><th>Guest</th><th>Room</th><th>Nights</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
+  const logoTag=logoDataUrl?`<img src="${logoDataUrl}" style="height:60px;float:left;margin-right:16px">`:'';
+  d.write(`<html><head><title>Report - Patbarn Lodge Company Limited</title><style>body{font-family:Arial,sans-serif;padding:40px}h1{text-align:center;border-bottom:3px solid #0F3D3E;padding-bottom:10px;color:#0F3D3E}.s{display:flex;justify-content:space-between;margin:24px 0;font-weight:bold}table{width:100%;border-collapse:collapse}th{background:#0F3D3E;color:#fff}th,td{border:1px solid #999;padding:9px;text-align:left}.hdr{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:8px}</style></head><body><div class="hdr">${logoTag}<h1>Patbarn Lodge Company Limited - Management Report</h1></div><p style="text-align:center">Generated ${new Date().toLocaleString()}</p><div class="s"><div>Total revenue: ${zmw(s.total)}</div><div>Active guests: ${s.active}</div><div>Vacant rooms: ${s.vacant} / ${rooms.length}</div></div><table><thead><tr><th>Date</th><th>Guest</th><th>Room</th><th>Nights</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
   d.close();setTimeout(()=>{f.contentWindow.print();setTimeout(()=>f.remove(),1000)},500);
 };
 window.shareToWhatsApp=function(){
   const s=stats();
-  window.open('https://wa.me/?text='+encodeURIComponent(`*Partbana Lodge Limited Company - Management Report*\nDate: ${new Date().toLocaleDateString()}\n\n*Total revenue:* ${zmw(s.total)}\n*Active guests:* ${s.active}\n*Vacant rooms:* ${s.vacant} / ${rooms.length}`),'_blank');
+  window.open('https://wa.me/?text='+encodeURIComponent(`*Patbarn Lodge Company Limited - Management Report*\nDate: ${new Date().toLocaleDateString()}\n\n*Total revenue:* ${zmw(s.total)}\n*Active guests:* ${s.active}\n*Vacant rooms:* ${s.vacant} / ${rooms.length}`),'_blank');
 };
 
 // Actions
@@ -639,6 +773,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('addGuestBtn').addEventListener('click',addGuest);
   ['loginUser','loginPass'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()}));
   setLoginRole('staff');
+  // Restore session if present
+  const saved=loadSession();
+  if(saved){
+    currentUser=saved;
+    applyLoggedInState();
+    loadAll();
+  }
 });
 </script>
 </body>
