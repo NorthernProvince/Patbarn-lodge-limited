@@ -22,7 +22,9 @@ button,input,select{font-family:inherit}
 
 /* Login */
 .login-screen{position:fixed;inset:0;z-index:1000;display:flex;background:var(--forest)}
-.login-art{flex:1.1;padding:64px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;background:linear-gradient(160deg,var(--forest-3),var(--forest) 60%)}
+.login-art{flex:1.1;padding:64px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;background:linear-gradient(160deg,var(--forest-3),var(--forest) 60%);position:relative}
+.login-art-logo{position:absolute;top:48px;left:64px;width:104px;height:104px;border-radius:22px;background:#fff;padding:10px;box-shadow:0 10px 28px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}
+.login-art-logo img{width:100%;height:100%;object-fit:contain;border-radius:12px}
 .login-art h1{font-size:56px;line-height:1.05;letter-spacing:-1.5px;max-width:440px}
 .login-art p{margin-top:16px;color:#EAF4F3;font-weight:600;font-size:18px;max-width:380px}
 .login-art .rule{width:56px;height:4px;background:var(--brass);margin-bottom:24px;border-radius:2px}
@@ -164,12 +166,13 @@ body:not(.is-admin) #billTotalRevenue{display:none}
 <!-- LOGIN -->
 <div class="login-screen" id="loginScreen">
   <div class="login-art">
+    <div class="login-art-logo"><img src="logo.jpeg" alt="Patbarn Lodge Company Limited logo"></div>
     <div class="rule"></div>
     <h1>Patbarn Lodge Company Limited</h1>
     <p>Check-ins, rooms, prices and daily takings for Luwingu, in one place.</p>
   </div>
   <div class="login-pane"><div class="login-box">
-    <img src="logo.jpeg" alt="Patbarn Lodge logo">
+    <img src="logo.jpeg" alt="Patbarn Lodge Company Limited logo">
     <h2>Welcome back</h2>
     <p id="loginSubtitle">Sign in to the staff portal</p>
     <div class="lg" id="usernameGroup"><label for="loginUser">Username</label><input type="text" id="loginUser" placeholder="Enter username" autocomplete="username"></div>
@@ -186,7 +189,7 @@ body:not(.is-admin) #billTotalRevenue{display:none}
 <!-- SIDEBAR -->
 <nav class="sidebar">
   <div class="brand">
-    <div class="brand-logo"><img src="logo.jpeg" alt="Patbarn Lodge logo"></div>
+    <div class="brand-logo"><img src="logo.jpeg" alt="Patbarn Lodge Company Limited logo"></div>
     <div><h1>Patbarn</h1><p>Luwingu Lodge</p></div>
   </div>
   <div class="nav-menu">
@@ -674,17 +677,14 @@ window.sendReceiptWhatsApp=async function(id){
     const doc=await generateReceiptPDF(g);
     const pdfBlob=doc.output('blob');
     const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
-    // Try Web Share API first (mobile supports file sharing to WhatsApp)
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'Receipt',text:receiptText(g)});
     }else{
-      // Fallback: download PDF and open WhatsApp with text
       doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
       let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
       window.open(`https://wa.me/${p}?text=${encodeURIComponent(receiptText(g)+'\n\n(PDF receipt downloaded — attach it to this chat)')}`,'_blank');
     }
   }catch(e){
-    // Final fallback: plain text only
     let p=(g.phone||'').replace(/\D/g,'');if(p.startsWith('0')&&p.length===10)p='260'+p.slice(1);
     window.open(`https://wa.me/${p}?text=${encodeURIComponent(receiptText(g))}`,'_blank');
     showToast('PDF unavailable, sent text receipt instead','error');
@@ -696,12 +696,10 @@ window.sendReceiptEmail=async function(id){
   try{
     const doc=await generateReceiptPDF(g);
     const pdfBlob=doc.output('blob');
-    // Try Web Share API for file sharing
     const file=new File([pdfBlob],`receipt-${g.name.replace(/\s+/g,'_')}.pdf`,{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'Receipt',text:'Receipt from Patbarn Lodge Company Limited'});
     }else{
-      // Fallback: download PDF and open mail client
       doc.save(`receipt-${g.name.replace(/\s+/g,'_')}.pdf`);
       const subject=encodeURIComponent('Receipt from Patbarn Lodge Company Limited - '+g.name);
       const body=encodeURIComponent(`Dear ${g.name},\n\nPlease find your receipt attached.\n\n${receiptText(g).replace(/\*/g,'')}`);
